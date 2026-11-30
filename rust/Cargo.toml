@@ -20,3 +20,4 @@ pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312", "genera
 kogwistar-runtime = { git = "https://github.com/humblemat810/kogwistar.git", tag = "v0.8.1" }
 wait-timeout = "0.2"
 caseless = "0.2"
+sha2 = "0.10"

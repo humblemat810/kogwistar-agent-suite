@@ -3,7 +3,7 @@
 Kogwistar Agent Suite now has an explicit dual-language implementation path.
 Python remains the safe default and full compatibility surface. The Rust path
 is opt-in, fail-closed, and delegates core runtime work to the
-`kogwistar-runtime` crate from Kogwistar core v0.7.1.
+`kogwistar-runtime` crate from Kogwistar core v0.8.1.
 
 ## Goals and boundaries
 
@@ -66,18 +66,28 @@ The first native bridge exposes:
 | Git status | read-only bounded command |
 | core runtime run | native step execution through core `RuntimeNativeStepRequest` |
 | core runtime resume | recorded transition reduction through core runtime |
+| Slack contact directory | bounded cursor reads, ACL rechecks, and host contact factories |
+| Slack notifications | bounded history reads, cursors, and host event factories |
+| Workbench contacts | reversible, ACL-filtered Slack registration contract |
+| whispered-coding patch | bounded, root-safe file replacement |
 
 The Rust runtime port uses Kogwistar core's `execute_native_step` and
 `reduce_recorded_transition`. It does not duplicate workflow semantics or own
 persistence. It validates and executes the core-owned durable contracts.
 
+Slack, Workbench, and patch-tool parity is available as a direct Rust API and
+is covered by a shared `tests/golden/rust-parity.json` contract fixture. These
+new seams are not yet wired through the PyO3 bridge or the Python
+implementation-selection API.
+
 The suite CLI exposes `search`, `profile`, and `read` in both language paths.
 The Rust `profile` output is a stable JSON contract for the suite composition;
 workflow execution itself remains core-owned.
 
-Slack contact-directory and notification sources remain Python-owned until
-explicitly ported; this keeps their host-owned contact/notification contracts
-out of the current application-side parity foundation.
+Host-owned contact-observation and notification-event factories remain
+application-supplied in both languages. The suite only interprets bounded Slack
+API responses and delegates identity, persistence, delivery, and approval
+authority to the host.
 
 ## Build and verification
 
@@ -100,8 +110,7 @@ python -m pytest -q --basetemp .pytest-tmp-suite
 ## Current boundary
 
 The current Rust surface is a native parity foundation, not a claim that every
-Python composition surface has been ported. Optional adapters, Slack contact
-and notification sources, MCP invocation, and host-owned runtime composition
-remain Python-owned until explicitly ported. The selection API and runtime port
-are designed so those seams can move without changing the public Python
-profile contract.
+Python composition surface has been ported. Full whispered-coding orchestration,
+MCP invocation, and host-owned runtime composition remain Python-owned. Core
+workflow, profile, policy, persistence, and runtime semantics remain owned by
+Kogwistar core; any core-side gaps must be addressed separately.
