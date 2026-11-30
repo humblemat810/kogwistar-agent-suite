@@ -1,8 +1,11 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+use wait_timeout::ChildExt;
 
 use crate::authorization::{
     require_acl, require_approval, require_capabilities, AclResolver, ApprovalResolver,
@@ -121,7 +124,7 @@ impl<'a> ToolRegistry<'a> {
             "arguments": call.arguments,
             "side_effect": descriptor.side_effect,
         });
-        require_acl(&call.tool_id, &request, &descriptor.descriptor(), acl)?;
+        require_acl(&call.tool_id, &request, acl)?;
         require_capabilities(
             &descriptor.required_capabilities,
             allowed_capabilities,
@@ -197,7 +200,7 @@ impl LocalWorkspaceTool {
                         .strip_prefix(&self.root)
                         .unwrap_or(&entry)
                         .to_string_lossy()
-                        .replace('\\', "/"),
+                        .replace(std::path::MAIN_SEPARATOR, "/"),
                 );
             }
         }
@@ -206,9 +209,9 @@ impl LocalWorkspaceTool {
     }
 
     pub fn read_text(&self, relative_path: &str, max_bytes: usize) -> SuiteResult<String> {
-        if max_bytes == 0 || max_bytes > 1_048_576 {
+        if max_bytes == 0 || max_bytes > 4_194_304 {
             return Err(SuiteError::Invalid(
-                "max_bytes must be between 1 and 1048576".into(),
+                "max_bytes must be between 1 and 4194304".into(),
             ));
         }
         let target = self.resolve(relative_path)?;
@@ -219,33 +222,66 @@ impl LocalWorkspaceTool {
                 relative_path,
             )));
         }
-        if metadata.len() > max_bytes as u64 {
-            return Err(SuiteError::Invalid(format!(
-                "file exceeds {max_bytes} byte limit: {relative_path}"
-            )));
-        }
-        Ok(String::from_utf8_lossy(&std::fs::read(&target)?).into_owned())
+        let bytes = std::fs::read(&target)?;
+        Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(max_bytes)]).into_owned())
     }
 
     pub fn search_text(
         &self,
         query: &str,
-        limit: usize,
+        relative_path: &str,
+        glob: &str,
+        max_matches: usize,
         max_file_bytes: usize,
     ) -> SuiteResult<Vec<serde_json::Value>> {
         if query.trim().is_empty() {
             return Err(SuiteError::Invalid("query is required".into()));
         }
-        if limit == 0 || limit > 1000 || max_file_bytes == 0 || max_file_bytes > 1_048_576 {
+        if max_matches == 0
+            || max_matches > 1000
+            || max_file_bytes == 0
+            || max_file_bytes > 4_194_304
+        {
             return Err(SuiteError::Invalid(
-                "limit must be 1..1000 and max_file_bytes 1..1048576".into(),
+                "max_matches must be 1..1000 and max_file_bytes 1..4194304".into(),
             ));
         }
-        let query_lower = query.to_lowercase();
+        let query_folded = caseless::default_case_fold_str(query);
+        let target = self.resolve(relative_path)?;
+        if !target.is_dir() {
+            return Err(SuiteError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotADirectory,
+                relative_path,
+            )));
+        }
+        let pattern = if glob.is_empty() {
+            "*".to_string()
+        } else {
+            glob.to_string()
+        };
+        let pattern = if pattern.contains('/') {
+            pattern
+        } else {
+            format!("**/{pattern}")
+        };
+        let matcher = regex::Regex::new(&glob_to_regex(&pattern))
+            .map_err(|error| SuiteError::Invalid(format!("invalid workspace glob: {error}")))?;
         let mut results = Vec::new();
-        for file in walkdir_sorted(&self.root)? {
-            if !file.is_file() || results.len() >= limit {
+        for file in walkdir_sorted(&target)? {
+            if !file.is_file() || results.len() >= max_matches {
                 break;
+            }
+            let resolved = normalize(&file);
+            if resolved != self.root && !resolved.starts_with(&self.root) {
+                continue;
+            }
+            let relative = resolved
+                .strip_prefix(&self.root)
+                .unwrap_or(&resolved)
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            if !matcher.is_match(&relative) {
+                continue;
             }
             let Ok(content) = std::fs::read(&file) else {
                 continue;
@@ -253,15 +289,18 @@ impl LocalWorkspaceTool {
             if content.len() > max_file_bytes {
                 continue;
             }
+            if content[..content.len().min(4096)].contains(&0) {
+                continue;
+            }
             let text = String::from_utf8_lossy(&content);
-            for (index, line) in text.lines().enumerate().take(10000) {
-                if line.to_lowercase().contains(&query_lower) {
+            for (index, line) in text.lines().enumerate() {
+                if caseless::default_case_fold_str(line).contains(&query_folded) {
                     results.push(serde_json::json!({
-                        "path": file.strip_prefix(&self.root).unwrap_or(&file).to_string_lossy().replace('\\', "/"),
+                        "path": resolved.strip_prefix(&self.root).unwrap_or(&resolved).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"),
                         "line": index + 1,
                         "text": line,
                     }));
-                    if results.len() == limit {
+                    if results.len() == max_matches {
                         break;
                     }
                 }
@@ -291,10 +330,48 @@ fn walkdir_sorted(root: &Path) -> SuiteResult<Vec<PathBuf>> {
     Ok(entries)
 }
 
+fn glob_to_regex(pattern: &str) -> String {
+    let mut output = String::from("^");
+    let mut chars = pattern.chars().peekable();
+    while let Some(character) = chars.next() {
+        match character {
+            '*' => {
+                if chars.peek() == Some(&'*') {
+                    chars.next();
+                    output.push_str(".*");
+                } else {
+                    output.push_str("[^/]*");
+                }
+            }
+            '?' => output.push_str("[^/]"),
+            other => output.push_str(&regex::escape(&other.to_string())),
+        }
+    }
+    output.push('$');
+    output
+}
+
+fn read_bounded<R: Read>(reader: &mut R, limit: usize) -> Vec<u8> {
+    let mut output = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => {
+                let remaining = limit.saturating_sub(output.len());
+                if remaining > 0 {
+                    output.extend_from_slice(&buffer[..count.min(remaining)]);
+                }
+            }
+        }
+    }
+    output
+}
+
 #[derive(Debug, Clone)]
 pub struct GitReadTool {
     pub root: PathBuf,
-    pub timeout_seconds: u64,
+    pub timeout_seconds: f64,
     pub max_output_bytes: usize,
 }
 
@@ -302,21 +379,79 @@ impl GitReadTool {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
-            timeout_seconds: 10,
+            timeout_seconds: 10.0,
             max_output_bytes: 256 * 1024,
         }
     }
 
+    pub fn with_limits(
+        root: impl Into<PathBuf>,
+        timeout_seconds: f64,
+        max_output_bytes: usize,
+    ) -> SuiteResult<Self> {
+        if timeout_seconds <= 0.0 || timeout_seconds > 60.0 {
+            return Err(SuiteError::Invalid(
+                "timeout_seconds must be between 0 and 60".into(),
+            ));
+        }
+        if max_output_bytes == 0 || max_output_bytes > 4_194_304 {
+            return Err(SuiteError::Invalid(
+                "max_output_bytes must be between 1 and 4194304".into(),
+            ));
+        }
+        Ok(Self {
+            root: root.into(),
+            timeout_seconds,
+            max_output_bytes,
+        })
+    }
+
     fn run(&self, args: &[&str]) -> SuiteResult<CommandResult> {
-        let output = Command::new("git")
-            .args(["-C"])
+        let mut child = Command::new("git")
+            .args(["--no-optional-locks", "-C"])
             .arg(&self.root)
             .args(args)
-            .output()?;
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdout_reader = child.stdout.take();
+        let stderr_reader = child.stderr.take();
+        let max_output_bytes = self.max_output_bytes;
+        let stdout_handle = std::thread::spawn(move || {
+            stdout_reader
+                .map(|mut reader| read_bounded(&mut reader, max_output_bytes))
+                .unwrap_or_default()
+        });
+        let stderr_handle = std::thread::spawn(move || {
+            stderr_reader
+                .map(|mut reader| read_bounded(&mut reader, max_output_bytes))
+                .unwrap_or_default()
+        });
+        let timeout = Duration::from_secs_f64(self.timeout_seconds);
+        let status = child.wait_timeout(timeout)?;
+        let timed_out = status.is_none();
+        if timed_out {
+            child.kill()?;
+            child.wait()?;
+        }
+        let stdout = stdout_handle.join().unwrap_or_default();
+        let stderr = stderr_handle.join().unwrap_or_default();
+        if timed_out {
+            return Ok(CommandResult {
+                returncode: 124,
+                stdout: String::from_utf8_lossy(&stdout[..stdout.len().min(self.max_output_bytes)])
+                    .into_owned(),
+                stderr: "git command timed out".into(),
+            });
+        }
         Ok(CommandResult {
-            returncode: output.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            returncode: status
+                .map(|status| status.code().unwrap_or(-1))
+                .unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&stdout[..stdout.len().min(self.max_output_bytes)])
+                .into_owned(),
+            stderr: String::from_utf8_lossy(&stderr[..stderr.len().min(self.max_output_bytes)])
+                .into_owned(),
         })
     }
 
@@ -329,11 +464,11 @@ impl GitReadTool {
     }
 
     pub fn log(&self, limit: usize) -> SuiteResult<CommandResult> {
-        if limit == 0 || limit > 1000 {
+        if limit == 0 || limit > 100 {
             return Err(SuiteError::Invalid(
-                "limit must be between 1 and 1000".into(),
+                "limit must be between 1 and 100".into(),
             ));
         }
-        self.run(&["log", "-n", &limit.to_string(), "--oneline"])
+        self.run(&["log", &format!("-{limit}"), "--oneline", "--decorate"])
     }
 }

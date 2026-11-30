@@ -22,12 +22,11 @@ pub trait SlackTransport {
 fn authorize(
     action: &str,
     request: &Value,
-    descriptor: &CapabilityDescriptor,
     required: &[&str],
     effective: &[String],
     acl: Option<&AclResolver<'_>>,
 ) -> SuiteResult<()> {
-    require_acl(action, request, descriptor, acl)?;
+    require_acl(action, request, acl)?;
     require_capabilities(
         &required
             .iter()
@@ -136,25 +135,31 @@ impl<'a> GitHubAdapter<'a> {
         authorize(
             "github.search_issues",
             &request,
-            &descriptor(
-                "tool:github.search_issues",
-                "Search GitHub issues",
-                "Search issues and pull requests with bounded results.",
-                &["github.read"],
-                "kogwistar-agent-suite.github",
-                "read",
-            ),
             &["github.read"],
             effective,
             acl,
         )?;
         let count = limit(count, 100)?;
-        (self.transport)(
+        let payload = (self.transport)(
             "GET",
             "/search/issues",
             Some(&serde_json::json!({"q": query, "per_page": count})),
             None,
-        )
+        )?;
+        let items = payload
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                SuiteError::Invalid("GitHub search response items must be a sequence".into())
+            })?;
+        Ok(Value::Array(
+            items
+                .iter()
+                .take(count)
+                .filter(|item| item.is_object())
+                .cloned()
+                .collect(),
+        ))
     }
 
     pub fn create_issue(
@@ -170,14 +175,6 @@ impl<'a> GitHubAdapter<'a> {
         authorize(
             "github.create_issue",
             &request,
-            &descriptor(
-                "tool:github.create_issue",
-                "Create GitHub issue",
-                "Create an issue only after explicit host approval.",
-                &["github.write"],
-                "kogwistar-agent-suite.github",
-                "write",
-            ),
             &["github.write"],
             effective,
             acl,
@@ -192,7 +189,7 @@ impl<'a> GitHubAdapter<'a> {
             "POST",
             &format!("/repos/{repository}/issues"),
             None,
-            Some(&request),
+            Some(&serde_json::json!({"title": title, "body": body})),
         )
     }
 }
@@ -210,10 +207,20 @@ impl<'a> BrowserAdapter<'a> {
         }
     }
 
+    pub fn with_max_chars(
+        fetch_text: impl Fn(&str) -> SuiteResult<String> + Send + Sync + 'a,
+        max_chars: usize,
+    ) -> Self {
+        Self {
+            fetch_text: Box::new(fetch_text),
+            max_chars: max_chars.max(1),
+        }
+    }
+
     pub fn descriptors(&self) -> Vec<CapabilityDescriptor> {
         vec![descriptor(
-            "tool:browser.fetch",
-            "Fetch web page",
+            "tool:browser.fetch_text",
+            "Fetch browser text",
             "Fetch a bounded page through the host's browser transport.",
             &["browser.read"],
             "kogwistar-agent-suite.browser",
@@ -227,30 +234,16 @@ impl<'a> BrowserAdapter<'a> {
         effective: &[String],
         acl: Option<&AclResolver<'_>>,
     ) -> SuiteResult<String> {
-        let request = serde_json::json!({"url": url, "side_effect": "read"});
+        let request = serde_json::json!({"url": url, "max_chars": self.max_chars});
         authorize(
-            "browser.fetch",
+            "browser.fetch_text",
             &request,
-            &descriptor(
-                "tool:browser.fetch",
-                "Fetch web page",
-                "Fetch a bounded page through the host's browser transport.",
-                &["browser.read"],
-                "kogwistar-agent-suite.browser",
-                "read",
-            ),
             &["browser.read"],
             effective,
             acl,
         )?;
         let text = (self.fetch_text)(url)?;
-        if text.len() > self.max_chars {
-            return Err(SuiteError::Invalid(format!(
-                "browser response exceeds {} characters",
-                self.max_chars
-            )));
-        }
-        Ok(text)
+        Ok(text.chars().take(self.max_chars).collect())
     }
 }
 
@@ -294,21 +287,7 @@ impl<'a> SlackAdapter<'a> {
         count: usize,
     ) -> SuiteResult<Value> {
         let request = serde_json::json!({"query": query, "limit": count});
-        authorize(
-            "slack.search",
-            &request,
-            &descriptor(
-                "tool:slack.search",
-                "Search Slack",
-                "Search messages with bounded results.",
-                &["slack.read"],
-                "kogwistar-agent-suite.slack",
-                "read",
-            ),
-            &["slack.read"],
-            effective,
-            acl,
-        )?;
+        authorize("slack.search", &request, &["slack.read"], effective, acl)?;
         let count = limit(count, 100)?;
         self.client.search_messages(query, count)
     }
@@ -322,21 +301,7 @@ impl<'a> SlackAdapter<'a> {
         approve: Option<&ApprovalResolver<'_>>,
     ) -> SuiteResult<Value> {
         let request = serde_json::json!({"channel": channel, "text": text});
-        authorize(
-            "slack.send",
-            &request,
-            &descriptor(
-                "tool:slack.send",
-                "Send Slack message",
-                "Send a message only after explicit approval.",
-                &["slack.write"],
-                "kogwistar-agent-suite.slack",
-                "write",
-            ),
-            &["slack.write"],
-            effective,
-            acl,
-        )?;
+        authorize("slack.send", &request, &["slack.write"], effective, acl)?;
         require_approval("slack.send", &request, approve)?;
         self.client.send_message(channel, text)
     }
@@ -393,14 +358,6 @@ impl<'a> AtlassianAdapter<'a> {
         authorize(
             "atlassian.search_jira",
             &request,
-            &descriptor(
-                "tool:atlassian.search_jira",
-                "Search Jira",
-                "Search Jira issues with bounded results.",
-                &["atlassian.read"],
-                "kogwistar-agent-suite.atlassian",
-                "read",
-            ),
             &["atlassian.read"],
             effective,
             acl,
@@ -425,14 +382,6 @@ impl<'a> AtlassianAdapter<'a> {
         authorize(
             "atlassian.search_confluence",
             &request,
-            &descriptor(
-                "tool:atlassian.search_confluence",
-                "Search Confluence",
-                "Search Confluence pages with bounded results.",
-                &["atlassian.read"],
-                "kogwistar-agent-suite.atlassian",
-                "read",
-            ),
             &["atlassian.read"],
             effective,
             acl,
@@ -445,6 +394,57 @@ impl<'a> AtlassianAdapter<'a> {
             None,
         )
     }
+}
+
+pub struct LlmWikiAdapter<'a> {
+    parser: Box<LlmWikiParser<'a>>,
+    authorize: Box<dyn Fn(&Value) -> bool + Send + Sync + 'a>,
+}
+
+impl<'a> LlmWikiAdapter<'a> {
+    pub fn new(
+        parser: impl Fn(&Value) -> SuiteResult<Value> + Send + Sync + 'a,
+        authorize: impl Fn(&Value) -> bool + Send + Sync + 'a,
+    ) -> Self {
+        Self {
+            parser: Box::new(parser),
+            authorize: Box::new(authorize),
+        }
+    }
+
+    pub fn descriptors(&self) -> Vec<CapabilityDescriptor> {
+        vec![descriptor(
+            "tool:llm_wiki.ingest_skill",
+            "Ingest LLM-Wiki skill",
+            "Parse an authorized skill source into a validated graph artifact.",
+            &["llm_wiki.ingest"],
+            "kogwistar-agent-suite.llm-wiki",
+            "read",
+        )]
+    }
+
+    pub fn ingest(
+        &self,
+        source: &Value,
+        effective: &[String],
+        acl: Option<&AclResolver<'_>>,
+    ) -> SuiteResult<Value> {
+        authorize(
+            "llm_wiki.ingest_skill",
+            source,
+            &["llm_wiki.ingest"],
+            effective,
+            acl,
+        )?;
+        if !(self.authorize)(source) {
+            return Err(SuiteError::Invalid(
+                "LLM-Wiki source is not authorized".into(),
+            ));
+        }
+        (self.parser)(source)
+    }
+
+    pub fn close(&self) {}
 }
 
 pub fn adapter_descriptors(

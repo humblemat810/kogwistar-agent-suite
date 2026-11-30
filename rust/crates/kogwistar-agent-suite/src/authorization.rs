@@ -4,7 +4,8 @@ use crate::errors::{SuiteError, SuiteResult};
 
 use crate::catalog::CapabilityDescriptor;
 
-pub type AclResolver<'a> = dyn Fn(&CapabilityDescriptor) -> bool + Send + Sync + 'a;
+pub type AclResolver<'a> = dyn Fn(&str, &Value) -> bool + Send + Sync + 'a;
+pub type CatalogAcl<'a> = dyn Fn(&CapabilityDescriptor) -> bool + Send + Sync + 'a;
 pub type ApprovalResolver<'a> = dyn Fn(&str, &Value) -> bool + Send + Sync + 'a;
 
 pub fn allow_read_only_tool(_action: &str, request: &Value) -> bool {
@@ -13,8 +14,7 @@ pub fn allow_read_only_tool(_action: &str, request: &Value) -> bool {
 
 pub fn require_acl<'a>(
     action: &str,
-    _request: &Value,
-    descriptor: &CapabilityDescriptor,
+    request: &Value,
     acl: Option<&AclResolver<'a>>,
 ) -> SuiteResult<()> {
     let Some(acl) = acl else {
@@ -22,7 +22,7 @@ pub fn require_acl<'a>(
             action: action.into(),
         });
     };
-    if acl(descriptor) {
+    if acl(action, request) {
         Ok(())
     } else {
         Err(SuiteError::AclDenied {

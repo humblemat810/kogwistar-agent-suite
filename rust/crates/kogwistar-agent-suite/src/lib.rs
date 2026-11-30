@@ -12,9 +12,10 @@ pub mod selection;
 pub mod skills;
 pub mod tools;
 
+pub use adapters::{AtlassianAdapter, BrowserAdapter, GitHubAdapter, LlmWikiAdapter, SlackAdapter};
 pub use authorization::{
     allow_read_only_tool, require_acl, require_approval, require_capabilities, AclDecision,
-    AclResolver, ApprovalResolver,
+    AclResolver, ApprovalResolver, CatalogAcl,
 };
 pub use catalog::{
     CapabilityCatalog, CapabilityDescriptor, CapabilityKind, CapabilitySearchResult, SemanticRanker,

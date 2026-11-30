@@ -27,8 +27,8 @@ Select the native Rust path only when the packaged extension is available:
 KOGWISTAR_AGENT_IMPL_MODE=rust
 ```
 
-`shadow` is reserved for comparing a Python result with the Rust result. It is
-not a silent fallback mode and still requires the Rust extension when selected.
+`shadow` is currently rejected as unsupported rather than silently treated as
+Python or Rust.
 
 Per-seam environment overrides are:
 
@@ -70,6 +70,14 @@ The first native bridge exposes:
 The Rust runtime port uses Kogwistar core's `execute_native_step` and
 `reduce_recorded_transition`. It does not duplicate workflow semantics or own
 persistence. It validates and executes the core-owned durable contracts.
+
+The suite CLI exposes `search`, `profile`, and `read` in both language paths.
+The Rust `profile` output is a stable JSON contract for the suite composition;
+workflow execution itself remains core-owned.
+
+Slack contact-directory and notification sources remain Python-owned until
+explicitly ported; this keeps their host-owned contact/notification contracts
+out of the current application-side parity foundation.
 
 ## Build and verification
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from kogwistar.agent import (
     AgentHarness,
@@ -31,6 +31,7 @@ class DeveloperPack:
     skills: tuple[SkillDescriptor, ...]
     hooks: tuple[HookBundle, ...]
     implementation: Implementation = "python"
+    selection: SuiteSelection = field(default_factory=SuiteSelection)
 
     def _ensure_capability_available(self, capability_id: str) -> None:
         try:
@@ -50,8 +51,7 @@ class DeveloperPack:
     ):
         """Search every installed tool, MCP descriptor, skill, and adapter."""
 
-        selected = self.implementation
-        if selected != "python":
+        if self.selection.selected("catalog") != "python":
             from ._rust_bridge import RustAgentSuiteExtension
             from dataclasses import asdict
 
@@ -63,7 +63,7 @@ class DeveloperPack:
                     allowed_capabilities=allowed_capabilities,
                     acl=acl,
                     mode="lexical",
-                    limit=self.catalog.len() if hasattr(self.catalog, "len") else 1000,
+                    limit=len(self.catalog),
                 )
             ]
             results = extension.search(
@@ -246,13 +246,23 @@ def developer_profile(
     catalog = CapabilityCatalog(tools.descriptor_catalog().descriptors(), semantic_ranker=semantic_ranker)
     for skill in skills:
         catalog.add(skill.descriptor())
-    selected = SuiteSelection(
-        mode=implementation if implementation is not None else selection_from_env().mode,
-        seams=seams,
-    )
-    if selected.mode not in {"python", "rust", "shadow"}:
-        raise ValueError("implementation must be python, rust, or shadow")
-    if selected.mode != "python":
+    base = selection_from_env()
+    mode = implementation if implementation is not None else base.mode
+    merged_seams = dict(base.seams or {})
+    merged_seams.update(seams or {})
+    selected = SuiteSelection(mode=mode, seams=merged_seams or None)
+    if selected.mode not in {"python", "rust"} or any(
+        value == "shadow" for value in (selected.seams or {}).values()
+    ):
+        raise ValueError("shadow implementation is not supported")
+    if any(
+        seam != "catalog" and value != "python"
+        for seam, value in (selected.seams or {}).items()
+    ):
+        raise SuiteImplementationUnavailable(
+            "this suite path only supports catalog seam overrides"
+        )
+    if selected.selected("catalog") != "python":
         try:
             from ._rust_bridge import RustAgentSuiteExtension
 
@@ -266,6 +276,7 @@ def developer_profile(
         skills=skills,
         hooks=(),
         implementation=selected.mode,
+        selection=selected,
     )
     for adapter in adapters:
         pack.register_adapter(adapter)

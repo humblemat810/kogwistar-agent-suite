@@ -47,22 +47,35 @@ impl<'a> PluginRegistry<'a> {
         manifest: PluginManifest,
         cleanup: Option<impl Fn() -> SuiteResult<()> + Send + Sync + 'a>,
     ) -> SuiteResult<()> {
-        if self
-            .plugins
-            .insert(
-                manifest.plugin_id.clone(),
-                (
-                    manifest.clone(),
-                    cleanup.map(|cleanup| Box::new(cleanup) as Box<CleanupFn<'a>>),
-                ),
-            )
-            .is_some()
+        if manifest.plugin_id.trim().is_empty() || manifest.version.trim().is_empty() {
+            return Err(SuiteError::Invalid(
+                "plugin id and version are required".into(),
+            ));
+        }
+        if manifest
+            .capabilities
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != manifest.capabilities.len()
         {
+            return Err(SuiteError::Invalid(
+                "plugin capabilities must be unique".into(),
+            ));
+        }
+        if self.plugins.contains_key(&manifest.plugin_id) {
             return Err(SuiteError::Duplicate {
                 kind: "plugin",
                 id: manifest.plugin_id,
             });
         }
+        self.plugins.insert(
+            manifest.plugin_id.clone(),
+            (
+                manifest.clone(),
+                cleanup.map(|cleanup| Box::new(cleanup) as Box<CleanupFn<'a>>),
+            ),
+        );
         Ok(())
     }
 

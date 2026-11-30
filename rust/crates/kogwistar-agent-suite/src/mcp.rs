@@ -63,7 +63,7 @@ impl McpCatalog {
         &self,
         query: &str,
         allowed_capabilities: &[String],
-        acl: Option<&crate::authorization::AclResolver<'_>>,
+        acl: Option<&crate::authorization::CatalogAcl<'_>>,
         mode: &str,
         limit: usize,
     ) -> SuiteResult<Vec<CapabilityDescriptor>> {
