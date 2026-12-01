@@ -57,7 +57,7 @@ Missing `kogwistar_agent_suite._rust` raises
 
 ## Current native surface
 
-The first native bridge exposes:
+The active Python-facing PyO3 bridge exposes:
 
 | Operation | Rust-side behavior |
 | --- | --- |
@@ -66,6 +66,11 @@ The first native bridge exposes:
 | Git status | read-only bounded command |
 | core runtime run | native step execution through core `RuntimeNativeStepRequest` |
 | core runtime resume | recorded transition reduction through core runtime |
+
+The Rust crate additionally contains direct-native implementations for:
+
+| Operation | Rust-side behavior |
+| --- | --- |
 | Slack contact directory | bounded cursor reads, ACL rechecks, and host contact factories |
 | Slack notifications | bounded history reads, cursors, and host event factories |
 | Workbench contacts | reversible, ACL-filtered Slack registration contract |

@@ -53,11 +53,10 @@ class DeveloperPack:
 
         if self.selection.selected("catalog") != "python":
             from ._rust_bridge import RustAgentSuiteExtension
-            from dataclasses import asdict
 
             extension = RustAgentSuiteExtension()
             descriptors = [
-                asdict(result.descriptor)
+                _capability_descriptor_payload(result.descriptor)
                 for result in self.catalog.search_ranked(
                     query,
                     allowed_capabilities=allowed_capabilities,
@@ -69,7 +68,7 @@ class DeveloperPack:
             results = extension.search(
                 descriptors,
                 query=query,
-                allowed_capabilities=allowed_capabilities,
+                allowed_capabilities=sorted(allowed_capabilities),
                 mode=mode,
                 limit=limit,
             )
@@ -185,6 +184,15 @@ class DeveloperPack:
             caller_capabilities=tuple(caller_capabilities),
             **kwargs,
         )
+
+
+def _capability_descriptor_payload(descriptor) -> dict[str, object]:
+    from dataclasses import asdict
+
+    payload = asdict(descriptor)
+    payload["required_capabilities"] = sorted(payload["required_capabilities"])
+    payload["tags"] = list(payload["tags"])
+    return payload
 
 
 def developer_profile(
