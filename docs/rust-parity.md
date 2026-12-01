@@ -110,7 +110,8 @@ python -m pytest -q --basetemp .pytest-tmp-suite
 ## Current boundary
 
 The current Rust surface is a native parity foundation, not a claim that every
-Python composition surface has been ported. Full whispered-coding orchestration,
-MCP invocation, and host-owned runtime composition remain Python-owned. Core
+Python composition surface has been ported. Full whispered-coding orchestration
+belongs to `kogwistar-agent`; the suite provides tools consumed by that agent.
+MCP invocation and host-owned runtime composition remain core-owned. Core
 workflow, profile, policy, persistence, and runtime semantics remain owned by
 Kogwistar core; any core-side gaps must be addressed separately.
