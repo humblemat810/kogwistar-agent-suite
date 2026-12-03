@@ -92,6 +92,12 @@ The suite CLI exposes `search`, `profile`, and `read` in both language paths.
 The Rust `profile` output is a stable JSON contract for the suite composition;
 workflow execution itself remains core-owned.
 
+Run the recoverable end-to-end mode smoke with:
+
+```text
+python scripts/smoke_runtime_modes.py --mode all
+```
+
 Host-owned contact-observation and notification-event factories remain
 application-supplied in both languages. The suite only interprets bounded Slack
 API responses and delegates identity, persistence, delivery, and approval
