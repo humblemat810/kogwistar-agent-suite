@@ -3,10 +3,8 @@
 Kogwistar Agent Suite now has an explicit dual-language implementation path.
 Python remains the safe default and full compatibility surface. The Rust path
 is opt-in, fail-closed, and delegates core runtime work to the
-`kogwistar-runtime` crate from Kogwistar core v0.8.1. Upstream agent `main`
-has a newer pure Rust run path, but its PyO3 bridge does not currently build
-against Kogwistar core v0.8.2, so the suite pins the last compatible agent
-commit (`b2e51ba`) until that upstream bridge is fixed.
+`kogwistar-runtime` crate from Kogwistar core v0.8.2. Upstream agent `main`
+now has a pure Rust run path and its PyO3 bridge builds against core v0.8.2.
 
 ## Goals and boundaries
 

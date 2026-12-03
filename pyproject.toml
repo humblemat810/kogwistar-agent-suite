@@ -8,14 +8,14 @@ version = "0.2.0"
 description = "Installable tools, plugins, hooks, MCP descriptors, skills, and profiles for Kogwistar agents"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["kogwistar>=0.8.1"]
+dependencies = ["kogwistar>=0.8.2"]
 
 [project.scripts]
 kogwistar-agent-suite = "kogwistar_agent_suite.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
-agent = ["kogwistar-agent @ git+https://github.com/humblemat810/kogwistar-agent.git@b2e51baa1360bb5fdef3fb519807489fce9da1e5"]
+agent = ["kogwistar-agent @ git+https://github.com/humblemat810/kogwistar-agent.git@3236a9bdb5ad898934c2e3a4e9b23a51173f171e"]
 github = ["httpx>=0.28"]
 browser = ["playwright>=1.45,<2"]
 slack = ["slack-sdk>=3.0"]
