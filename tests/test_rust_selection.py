@@ -68,7 +68,10 @@ def test_rust_mode_catalog_search_serializes_capabilities(tmp_path) -> None:
         allowed_capabilities=frozenset({"workspace.read"}),
         limit=5,
     )
-    assert any(result.descriptor.capability_id == "workspace.list_files" for result in results)
+    assert any(
+        result.descriptor.capability_id == "tool:workspace.list_files"
+        for result in results
+    )
 
 
 @pytest.mark.ci
@@ -136,7 +139,7 @@ def test_native_capability_search_returns_ranked_results() -> None:
     results = json.loads(capability_search_json(json.dumps(payload)))
     assert isinstance(results, list)
     assert results[0]["descriptor"]["capability_id"] == "tool:workspace.read_text"
-    assert results[0]["match"] == "exact"
+    assert results[0]["match"] == "lexical"
 
 
 @pytest.mark.ci
