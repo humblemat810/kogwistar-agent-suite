@@ -3,7 +3,10 @@
 Kogwistar Agent Suite now has an explicit dual-language implementation path.
 Python remains the safe default and full compatibility surface. The Rust path
 is opt-in, fail-closed, and delegates core runtime work to the
-`kogwistar-runtime` crate from Kogwistar core v0.8.1.
+`kogwistar-runtime` crate from Kogwistar core v0.8.1. Upstream agent `main`
+has a newer pure Rust run path, but its PyO3 bridge does not currently build
+against Kogwistar core v0.8.2, so the suite pins the last compatible agent
+commit (`b2e51ba`) until that upstream bridge is fixed.
 
 ## Goals and boundaries
 
@@ -117,6 +120,8 @@ python -m pytest -q --basetemp .pytest-tmp-suite
 The current Rust surface is a native parity foundation, not a claim that every
 Python composition surface has been ported. Full whispered-coding orchestration
 belongs to `kogwistar-agent`; the suite provides tools consumed by that agent.
-MCP invocation and host-owned runtime composition remain core-owned. Core
-workflow, profile, policy, persistence, and runtime semantics remain owned by
-Kogwistar core; any core-side gaps must be addressed separately.
+Upstream agent now has a pure Rust run path, but it is not yet wired to the
+suite's Rust tool/plugin/skill/hook implementations. MCP invocation and
+host-owned runtime composition remain core-owned. Core workflow, profile,
+policy, persistence, and runtime semantics remain owned by Kogwistar core; any
+core-side gaps must be addressed separately.
