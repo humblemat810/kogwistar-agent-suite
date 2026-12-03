@@ -15,7 +15,7 @@ kogwistar-agent-suite = "kogwistar_agent_suite.cli:main"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
-agent = ["kogwistar-agent @ git+https://github.com/humblemat810/kogwistar-agent.git@3236a9bdb5ad898934c2e3a4e9b23a51173f171e"]
+agent = ["kogwistar-agent @ git+https://github.com/humblemat810/kogwistar-agent.git@c9385da3f8069d0730bc667845f77cf3cdcc9f1e"]
 github = ["httpx>=0.28"]
 browser = ["playwright>=1.45,<2"]
 slack = ["slack-sdk>=3.0"]

@@ -61,7 +61,7 @@ fn run_profile(args: &[String]) -> Result<String, crate::errors::SuiteError> {
 }
 
 fn run_search(args: &[String]) -> Result<String, crate::errors::SuiteError> {
-    let pack = build_pack(&workspace_from(args))?;
+    let mut workspace = workspace_from(args);
     let Some(query) = args.first() else {
         return Err(crate::errors::SuiteError::Invalid(
             "query is required".into(),
@@ -74,6 +74,10 @@ fn run_search(args: &[String]) -> Result<String, crate::errors::SuiteError> {
     let mut index = 1;
     while index < args.len() {
         match args[index].as_str() {
+            "--workspace" if index + 1 < args.len() => {
+                workspace = PathBuf::from(&args[index + 1]);
+                index += 2;
+            }
             "--capability" if index + 1 < args.len() => {
                 capabilities.push(args[index + 1].clone());
                 index += 2;
@@ -99,6 +103,7 @@ fn run_search(args: &[String]) -> Result<String, crate::errors::SuiteError> {
             }
         }
     }
+    let pack = build_pack(&workspace)?;
     if ranked {
         let results = pack.search_ranked(query, &capabilities, None, &mode, limit)?;
         let values: Vec<Value> = results
@@ -123,7 +128,7 @@ fn run_search(args: &[String]) -> Result<String, crate::errors::SuiteError> {
 }
 
 fn run_read(args: &[String]) -> Result<String, crate::errors::SuiteError> {
-    let pack = build_pack(&workspace_from(args))?;
+    let mut workspace = workspace_from(args);
     let Some(path) = args.first() else {
         return Err(crate::errors::SuiteError::Invalid(
             "path is required".into(),
@@ -132,7 +137,10 @@ fn run_read(args: &[String]) -> Result<String, crate::errors::SuiteError> {
     let mut max_bytes = 65536;
     let mut index = 1;
     while index < args.len() {
-        if args[index] == "--max-bytes" && index + 1 < args.len() {
+        if args[index] == "--workspace" && index + 1 < args.len() {
+            workspace = PathBuf::from(&args[index + 1]);
+            index += 2;
+        } else if args[index] == "--max-bytes" && index + 1 < args.len() {
             max_bytes = args[index + 1].parse().map_err(|_| {
                 crate::errors::SuiteError::Invalid("max-bytes must be an integer".into())
             })?;
@@ -144,6 +152,7 @@ fn run_read(args: &[String]) -> Result<String, crate::errors::SuiteError> {
             )));
         }
     }
+    let pack = build_pack(&workspace)?;
     let call = ToolCall {
         tool_id: "workspace.read_text".into(),
         arguments: json!({

@@ -5,6 +5,8 @@ Python remains the safe default and full compatibility surface. The Rust path
 is opt-in, fail-closed, and delegates core runtime work to the
 `kogwistar-runtime` crate from Kogwistar core v0.8.2. Upstream agent `main`
 now has a pure Rust run path and its PyO3 bridge builds against core v0.8.2.
+It also has a separate observability seam for run, model, control, and tool
+lifecycle events; governed audit receipts remain the authority chain.
 
 ## Goals and boundaries
 
