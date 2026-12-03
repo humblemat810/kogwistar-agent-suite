@@ -46,7 +46,7 @@ fn capability_search_json(_py: Python<'_>, payload_json: &str) -> PyResult<Strin
                 return Err(value_error(error));
             }
         }
-        catalog.search(query, &allowed, None, mode, limit)
+        catalog.search_ranked(query, &allowed, None, mode, limit)
     };
     let result = result.map_err(value_error)?;
     serde_json::to_string(&result).map_err(|error| PyErr::new::<PyValueError, _>(error.to_string()))

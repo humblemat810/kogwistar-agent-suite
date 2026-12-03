@@ -59,6 +59,90 @@ def test_rust_mode_selection_respects_native_extension_availability(tmp_path) ->
 
 
 @pytest.mark.ci
+def test_rust_mode_catalog_search_serializes_capabilities(tmp_path) -> None:
+    if importlib.util.find_spec("kogwistar_agent_suite._rust") is None:
+        pytest.skip("native extension is not installed")
+    pack = developer_profile(str(tmp_path), implementation="rust")
+    results = pack.search(
+        "workspace",
+        allowed_capabilities=frozenset({"workspace.read"}),
+        limit=5,
+    )
+    assert any(
+        result.descriptor.capability_id == "tool:workspace.list_files"
+        for result in results
+    )
+
+
+@pytest.mark.ci
+def test_rust_catalog_payload_converts_sets_and_tuples(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    import json
+
+    from kogwistar_agent_suite import _rust_bridge
+
+    captured: list[list[dict[str, object]]] = []
+
+    class FakeExtension:
+        def __init__(self) -> None:
+            pass
+
+        def search(
+            self,
+            descriptors: list[dict[str, object]],
+            *,
+            query: str,
+            allowed_capabilities: list[str],
+            mode: str,
+            limit: int,
+        ) -> list[dict[str, object]]:
+            captured.append(descriptors)
+            json.dumps(descriptors)
+            json.dumps(allowed_capabilities)
+            return []
+
+    monkeypatch.setattr(_rust_bridge, "RustAgentSuiteExtension", FakeExtension)
+    pack = developer_profile(str(tmp_path), implementation="rust")
+    assert pack.search("workspace", allowed_capabilities=frozenset({"workspace.read"})) == ()
+    assert captured
+    assert isinstance(captured[0][0]["required_capabilities"], list)
+    assert isinstance(captured[0][0]["tags"], list)
+
+
+@pytest.mark.ci
+def test_native_capability_search_returns_ranked_results() -> None:
+    import json
+
+    if importlib.util.find_spec("kogwistar_agent_suite._rust") is None:
+        pytest.skip("native extension is not installed")
+    from kogwistar_agent_suite._rust import capability_search_json
+
+    descriptor = {
+        "capability_id": "tool:workspace.read_text",
+        "name": "Read workspace text",
+        "kind": "tool",
+        "summary": "Read bounded UTF-8 text below the configured workspace root.",
+        "required_capabilities": ["workspace.read"],
+        "tags": ["tool", "read"],
+        "provider_id": "kogwistar-agent-suite",
+        "semantic_ready": False,
+        "metadata": {"side_effect": "read"},
+    }
+    payload = {
+        "descriptors": [descriptor],
+        "query": "workspace",
+        "allowed_capabilities": ["workspace.read"],
+        "mode": "lexical",
+        "limit": 5,
+    }
+    results = json.loads(capability_search_json(json.dumps(payload)))
+    assert isinstance(results, list)
+    assert results[0]["descriptor"]["capability_id"] == "tool:workspace.read_text"
+    assert results[0]["match"] == "lexical"
+
+
+@pytest.mark.ci
 def test_explicit_unsupported_seams_fail_closed(tmp_path) -> None:
     with pytest.raises(RuntimeError, match="only supports catalog seam overrides"):
         developer_profile(str(tmp_path), seams={"tools": "rust"})

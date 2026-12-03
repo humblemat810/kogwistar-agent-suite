@@ -3,7 +3,10 @@
 Kogwistar Agent Suite now has an explicit dual-language implementation path.
 Python remains the safe default and full compatibility surface. The Rust path
 is opt-in, fail-closed, and delegates core runtime work to the
-`kogwistar-runtime` crate from Kogwistar core v0.8.1.
+`kogwistar-runtime` crate from Kogwistar core v0.8.2. Upstream agent `main`
+now has a pure Rust run path and its PyO3 bridge builds against core v0.8.2.
+It also has a separate observability seam for run, model, control, and tool
+lifecycle events; governed audit receipts remain the authority chain.
 
 ## Goals and boundaries
 
@@ -57,7 +60,7 @@ Missing `kogwistar_agent_suite._rust` raises
 
 ## Current native surface
 
-The first native bridge exposes:
+The active Python-facing PyO3 bridge exposes:
 
 | Operation | Rust-side behavior |
 | --- | --- |
@@ -66,6 +69,11 @@ The first native bridge exposes:
 | Git status | read-only bounded command |
 | core runtime run | native step execution through core `RuntimeNativeStepRequest` |
 | core runtime resume | recorded transition reduction through core runtime |
+
+The Rust crate additionally contains direct-native implementations for:
+
+| Operation | Rust-side behavior |
+| --- | --- |
 | Slack contact directory | bounded cursor reads, ACL rechecks, and host contact factories |
 | Slack notifications | bounded history reads, cursors, and host event factories |
 | Workbench contacts | reversible, ACL-filtered Slack registration contract |
@@ -83,6 +91,12 @@ implementation-selection API.
 The suite CLI exposes `search`, `profile`, and `read` in both language paths.
 The Rust `profile` output is a stable JSON contract for the suite composition;
 workflow execution itself remains core-owned.
+
+Run the recoverable end-to-end mode smoke with:
+
+```text
+python scripts/smoke_runtime_modes.py --mode all
+```
 
 Host-owned contact-observation and notification-event factories remain
 application-supplied in both languages. The suite only interprets bounded Slack
@@ -112,6 +126,8 @@ python -m pytest -q --basetemp .pytest-tmp-suite
 The current Rust surface is a native parity foundation, not a claim that every
 Python composition surface has been ported. Full whispered-coding orchestration
 belongs to `kogwistar-agent`; the suite provides tools consumed by that agent.
-MCP invocation and host-owned runtime composition remain core-owned. Core
-workflow, profile, policy, persistence, and runtime semantics remain owned by
-Kogwistar core; any core-side gaps must be addressed separately.
+Upstream agent now has a pure Rust run path, but it is not yet wired to the
+suite's Rust tool/plugin/skill/hook implementations. MCP invocation and
+host-owned runtime composition remain core-owned. Core workflow, profile,
+policy, persistence, and runtime semantics remain owned by Kogwistar core; any
+core-side gaps must be addressed separately.

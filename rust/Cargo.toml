@@ -17,7 +17,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 regex = "1"
 thiserror = "2"
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312", "generate-import-lib"] }
-kogwistar-runtime = { git = "https://github.com/humblemat810/kogwistar.git", tag = "v0.8.1" }
+kogwistar-runtime = { git = "https://github.com/humblemat810/kogwistar.git", tag = "v0.8.2" }
 wait-timeout = "0.2"
 caseless = "0.2"
 sha2 = "0.10"
