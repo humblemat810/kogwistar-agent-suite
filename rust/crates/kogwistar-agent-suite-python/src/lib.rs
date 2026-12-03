@@ -102,13 +102,21 @@ fn workspace_search_text_json(_py: Python<'_>, payload_json: &str) -> PyResult<S
         .get("query")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let limit = payload.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
+    let relative_path = payload
+        .get("relative_path")
+        .and_then(Value::as_str)
+        .unwrap_or(".");
+    let glob = payload.get("glob").and_then(Value::as_str).unwrap_or("*");
+    let max_matches = payload
+        .get("max_matches")
+        .and_then(Value::as_u64)
+        .unwrap_or(100) as usize;
     let max_file_bytes = payload
         .get("max_file_bytes")
         .and_then(Value::as_u64)
         .unwrap_or(65536) as usize;
     let result = tool
-        .search_text(query, limit, max_file_bytes)
+        .search_text(query, relative_path, glob, max_matches, max_file_bytes)
         .map_err(value_error)?;
     serde_json::to_string(&result).map_err(|error| PyErr::new::<PyValueError, _>(error.to_string()))
 }

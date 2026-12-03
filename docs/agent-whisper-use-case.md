@@ -1,7 +1,9 @@
 # Whispered Coding Agent Use Case
 
-This suite includes an end-to-end coding use case that composes the secure
-`kogwistar-agent` boundary with Kogwistar's whisper sidecar.
+This suite includes an end-to-end coding demonstration that composes the secure
+`kogwistar-agent` boundary with Kogwistar's whisper sidecar. Production
+whispered-coding orchestration belongs in `kogwistar-agent`; this suite supplies
+the workspace and patch tools consumed by that agent.
 
 The use case:
 
@@ -32,6 +34,8 @@ The use case demonstrates:
 - a disabled-whisper path where no hint is injected;
 - an unauthorized write path that fails closed.
 
-The implementation lives in
+The current integration shim lives in
 `kogwistar_agent_suite.agent_use_cases`; the tests live in
-`tests/test_agent_whisper_use_case.py`.
+`tests/test_agent_whisper_use_case.py`. A production implementation should move
+the orchestration path into `kogwistar-agent` and consume these suite tools as
+its tool surface.

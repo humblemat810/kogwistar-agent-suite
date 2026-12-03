@@ -23,7 +23,19 @@ impl<'a> DeveloperPack<'a> {
         &self,
         query: &str,
         allowed_capabilities: &[String],
-        acl: Option<&crate::authorization::AclResolver<'_>>,
+        acl: Option<&crate::authorization::CatalogAcl<'_>>,
+        mode: &str,
+        limit: usize,
+    ) -> SuiteResult<Vec<CapabilitySearchResult>> {
+        self.catalog
+            .search_ranked(query, allowed_capabilities, acl, mode, limit)
+    }
+
+    pub fn search_ranked(
+        &self,
+        query: &str,
+        allowed_capabilities: &[String],
+        acl: Option<&crate::authorization::CatalogAcl<'_>>,
         mode: &str,
         limit: usize,
     ) -> SuiteResult<Vec<CapabilitySearchResult>> {
@@ -117,8 +129,13 @@ impl DeveloperProfileBuilder {
                     .get("query")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                let limit = arguments
-                    .get("limit")
+                let relative_path = arguments
+                    .get("relative_path")
+                    .and_then(Value::as_str)
+                    .unwrap_or(".");
+                let glob = arguments.get("glob").and_then(Value::as_str).unwrap_or("*");
+                let max_matches = arguments
+                    .get("max_matches")
                     .and_then(Value::as_u64)
                     .unwrap_or(100) as usize;
                 let max_file_bytes = arguments
@@ -127,7 +144,9 @@ impl DeveloperProfileBuilder {
                     .unwrap_or(65536) as usize;
                 Ok(serde_json::to_value(search_text.search_text(
                     query,
-                    limit,
+                    relative_path,
+                    glob,
+                    max_matches,
                     max_file_bytes,
                 )?)?)
             },

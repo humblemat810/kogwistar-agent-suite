@@ -11,6 +11,9 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 kogwistar-runtime.workspace = true
+wait-timeout.workspace = true
+caseless.workspace = true
+sha2.workspace = true
 
 [lib]
 name = "kogwistar_agent_suite"

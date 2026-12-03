@@ -48,6 +48,17 @@ def selection_from_env() -> SuiteSelection:
         value = os.getenv(name)
         if value:
             seams[seam] = _implementation(value)
+    if mode == "shadow":
+        raise ValueError("shadow implementation is not supported")
+    if any(
+        seam != "catalog" and value != "python"
+        for seam, value in seams.items()
+    ):
+        from .errors import SuiteImplementationUnavailable
+
+        raise SuiteImplementationUnavailable(
+            "this suite path only supports catalog seam overrides"
+        )
     return SuiteSelection(mode=mode, seams=seams or None)
 
 

@@ -1,0 +1,56 @@
+{
+  "slack_contact_directory": {
+    "descriptor": {
+      "capability_id": "tool:slack.list_contact_directory",
+      "name": "Read Slack contact directory",
+      "kind": "tool",
+      "summary": "Read a bounded, explicitly authorized Slack directory as unverified contact claims.",
+      "required_capabilities": ["slack.read"],
+      "tags": ["adapter", "read", "contact-source"],
+      "provider_id": "kogwistar-agent-suite.slack-contact-directory",
+      "semantic_ready": false,
+      "metadata": {"side_effect": "read"}
+    },
+    "observation": {
+      "entity_id": "slack-user:T123:U001",
+      "stream_id": "slack:T123:directory",
+      "source_document_ids": ["slack-user-record:T123:U001"],
+      "evidence_revision_ids": ["sha256:555292297175a8cc7e27593154b6780acab1cbf1966decc8391db8fa4ea94682"],
+      "observed_at_ms": 123456,
+      "display_names": ["Morgan Lee", "Morgan", "morgan"],
+      "contact_point_fingerprints": [
+        {"channel": "im", "value": "U001"},
+        {"channel": "email", "value": "Morgan@Example.test"},
+        {"channel": "phone", "value": "+14155550100"}
+      ]
+    }
+  },
+  "slack_notifications": {
+    "descriptor": {
+      "capability_id": "source:slack.notifications",
+      "name": "Slack notification source",
+      "kind": "tool",
+      "summary": "Read bounded Slack channel events for host notification composition.",
+      "required_capabilities": ["slack.read"],
+      "tags": ["adapter", "notification-source", "slack", "read"],
+      "provider_id": "kogwistar-agent-suite",
+      "semantic_ready": false,
+      "metadata": {
+        "side_effect": "read",
+        "execution": "host_notification_contract"
+      }
+    },
+    "event": {
+      "event_id": "slack:workspace-a:C123:messages:1700000000.000001",
+      "workspace_id": "workspace-a",
+      "source_id": "slack:workspace-a:C123:messages",
+      "source_revision_id": "slack:C123:1700000000.000001:8d4598ad5989575848164c391785f0095c6fa00919a1e328d459ec8fb784c77c",
+      "occurred_at_epoch_ms": 1700000000000,
+      "title": "deploy completed",
+      "severity": "normal",
+      "dedupe_key": "slack:C123:1700000000.0",
+      "action_required": false,
+      "duplicate_key": "slack:workspace-a:C123:messages:1700000000.000001"
+    }
+  }
+}

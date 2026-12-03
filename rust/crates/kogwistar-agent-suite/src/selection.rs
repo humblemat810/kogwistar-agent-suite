@@ -82,6 +82,24 @@ impl SuiteSelection {
                 env(name).map(|value| parse(&value).map(|value| (*seam, value)))
             })
             .collect::<Result<BTreeMap<_, _>, _>>()?;
+        if mode == Implementation::Shadow {
+            return Err(SuiteError::Invalid(
+                "shadow implementation is not supported".into(),
+            ));
+        }
+        if seams.values().any(|value| *value == Implementation::Shadow) {
+            return Err(SuiteError::Invalid(
+                "shadow implementation is not supported".into(),
+            ));
+        }
+        if seams
+            .iter()
+            .any(|(seam, value)| *seam != SuiteSeam::Catalog && *value != Implementation::Python)
+        {
+            return Err(SuiteError::Invalid(
+                "this suite path only supports catalog seam overrides".into(),
+            ));
+        }
         Ok(Self { mode, seams })
     }
 

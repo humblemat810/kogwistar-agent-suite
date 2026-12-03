@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use crate::authorization::AclResolver;
+use crate::authorization::CatalogAcl;
 use crate::errors::{SuiteError, SuiteResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,16 +94,14 @@ impl CapabilityCatalog {
     }
 
     pub fn add(&mut self, descriptor: CapabilityDescriptor) -> SuiteResult<()> {
-        if self
-            .items
-            .insert(descriptor.capability_id.clone(), descriptor)
-            .is_some()
-        {
+        if self.items.contains_key(&descriptor.capability_id) {
             return Err(SuiteError::Duplicate {
                 kind: "capability",
-                id: "duplicate".into(),
+                id: descriptor.capability_id.clone(),
             });
         }
+        let capability_id = descriptor.capability_id.clone();
+        self.items.insert(capability_id, descriptor);
         Ok(())
     }
 
@@ -123,7 +121,7 @@ impl CapabilityCatalog {
         &self,
         query: &str,
         allowed_capabilities: &[String],
-        acl: Option<&AclResolver<'_>>,
+        acl: Option<&CatalogAcl<'_>>,
         mode: &str,
         limit: usize,
     ) -> SuiteResult<Vec<CapabilityDescriptor>> {
@@ -138,7 +136,7 @@ impl CapabilityCatalog {
         &self,
         query: &str,
         allowed_capabilities: &[String],
-        acl: Option<&AclResolver<'_>>,
+        acl: Option<&CatalogAcl<'_>>,
         mode: &str,
         limit: usize,
     ) -> SuiteResult<Vec<CapabilitySearchResult>> {
@@ -174,28 +172,29 @@ impl CapabilityCatalog {
         }
 
         if mode == "semantic" {
-            let Some(ranker) = &self.semantic_ranker else {
-                return Err(SuiteError::Invalid(
-                    "semantic ranker is not configured".into(),
-                ));
-            };
             let candidates: Vec<CapabilityDescriptor> = visible
                 .iter()
                 .filter(|item| item.semantic_ready)
                 .map(|item| (*item).clone())
                 .collect();
-            let mut semantic: Vec<CapabilitySearchResult> = ranker
-                .rank(&query, &candidates)
-                .into_iter()
-                .filter_map(|(id, score)| {
-                    let item = candidates.iter().find(|item| item.capability_id == id)?;
-                    (score.is_finite() && score > 0.0).then(|| CapabilitySearchResult {
-                        descriptor: item.clone(),
-                        score,
-                        r#match: "semantic".into(),
-                    })
+            let mut semantic: Vec<CapabilitySearchResult> = self
+                .semantic_ranker
+                .as_ref()
+                .map(|ranker| {
+                    ranker
+                        .rank(&query, &candidates)
+                        .into_iter()
+                        .filter_map(|(id, score)| {
+                            let item = candidates.iter().find(|item| item.capability_id == id)?;
+                            (score.is_finite() && score > 0.0).then(|| CapabilitySearchResult {
+                                descriptor: item.clone(),
+                                score,
+                                r#match: "semantic".into(),
+                            })
+                        })
+                        .collect()
                 })
-                .collect();
+                .unwrap_or_default();
             if !semantic.is_empty() {
                 semantic.sort_by(|left, right| {
                     right
@@ -238,16 +237,9 @@ impl CapabilityCatalog {
         let mut ranked = Vec::new();
         for item in &visible {
             let searchable = item.searchable_text();
-            let names = [
-                item.capability_id.to_lowercase(),
-                item.name.to_lowercase(),
-                item.tags
-                    .iter()
-                    .map(|tag| tag.to_lowercase())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            ];
-            if names.iter().any(|name| name.contains(&query)) {
+            let mut names = vec![item.capability_id.to_lowercase(), item.name.to_lowercase()];
+            names.extend(item.tags.iter().map(|tag| tag.to_lowercase()));
+            if names.iter().any(|name| name == &query) {
                 ranked.push(CapabilitySearchResult {
                     descriptor: (*item).clone(),
                     score: 1.0,

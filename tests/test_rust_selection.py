@@ -21,6 +21,20 @@ def test_invalid_mode_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.ci
+def test_shadow_mode_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KOGWISTAR_AGENT_IMPL_MODE", "shadow")
+    with pytest.raises(ValueError, match="shadow implementation is not supported"):
+        selection_from_env()
+
+
+@pytest.mark.ci
+def test_unsupported_seams_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KOGWISTAR_AGENT_IMPL_TOOLS", "rust")
+    with pytest.raises(RuntimeError, match="only supports catalog seam overrides"):
+        selection_from_env()
+
+
+@pytest.mark.ci
 def test_seam_overrides_are_preserved(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KOGWISTAR_AGENT_IMPL_MODE", "rust")
     monkeypatch.setenv("KOGWISTAR_AGENT_IMPL_TOOLS", "python")
@@ -42,6 +56,18 @@ def test_rust_mode_selection_respects_native_extension_availability(tmp_path) ->
     else:
         with pytest.raises(RuntimeError, match="_rust extension is required"):
             developer_profile(str(tmp_path), implementation="rust")
+
+
+@pytest.mark.ci
+def test_explicit_unsupported_seams_fail_closed(tmp_path) -> None:
+    with pytest.raises(RuntimeError, match="only supports catalog seam overrides"):
+        developer_profile(str(tmp_path), seams={"tools": "rust"})
+
+
+@pytest.mark.ci
+def test_explicit_shadow_mode_fails_closed(tmp_path) -> None:
+    with pytest.raises(ValueError, match="shadow implementation is not supported"):
+        developer_profile(str(tmp_path), implementation="shadow")
 
 
 @pytest.mark.ci
